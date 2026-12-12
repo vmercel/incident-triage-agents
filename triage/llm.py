@@ -53,6 +53,11 @@ def _chat(model: str):
     return ChatGroq(model=model, temperature=0, max_retries=3, timeout=30)
 
 
+def _is_missing_model(e: Exception) -> bool:
+    t = f"{type(e).__name__} {e}".lower()
+    return "model_not_found" in t or "notfounderror" in t or "decommissioned" in t
+
+
 def _mock_text(system: str, user: str) -> str:
     return "Mock analysis: " + user[:300].replace("\n", " ")
 
@@ -81,7 +86,14 @@ def complete(role: str, system: str, user: str, meter: Meter, config: dict | Non
         meter.charge("mock", len(user) // 4, len(out) // 4)
     else:
         from langchain_core.messages import HumanMessage, SystemMessage
-        r = _chat(model).invoke([SystemMessage(content=system), HumanMessage(content=user)], config=config)
+        msgs = [SystemMessage(content=system), HumanMessage(content=user)]
+        try:
+            r = _chat(model).invoke(msgs, config=config)
+        except Exception as e:  # cheap model unavailable on this account: fall back to the strong model
+            if model == s.strong_model or not _is_missing_model(e):
+                raise
+            model = s.strong_model
+            r = _chat(model).invoke(msgs, config=config)
         um = r.usage_metadata or {}
         meter.charge(model, um.get("input_tokens", 0), um.get("output_tokens", 0))
         out = r.content
@@ -100,10 +112,17 @@ def structured(role: str, system: str, user: str, schema: type[BaseModel], meter
         return out
     from langchain_core.messages import HumanMessage, SystemMessage
     runnable = _chat(model).with_structured_output(schema, include_raw=True)
+    fallback = _chat(s.strong_model).with_structured_output(schema, include_raw=True) if model != s.strong_model else None
     msgs = [SystemMessage(content=system), HumanMessage(content=user)]
     last_err = None
     for _ in range(attempts):
-        res = runnable.invoke(msgs, config=config)
+        try:
+            res = runnable.invoke(msgs, config=config)
+        except Exception as e:
+            if fallback is None or not _is_missing_model(e):
+                raise
+            model, runnable, fallback = s.strong_model, fallback, None
+            res = runnable.invoke(msgs, config=config)
         um = getattr(res["raw"], "usage_metadata", None) or {}
         meter.charge(model, um.get("input_tokens", 0), um.get("output_tokens", 0))
         if res.get("parsed") is not None:
