@@ -12,7 +12,7 @@ jobs:
     # Fork PRs have no secrets; the eval simply falls back to mock mode.
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11", cache: pip }
       - run: pip install -r requirements-dev.txt
       - name: Run evals (live Groq if GROQ_API_KEY is set)
