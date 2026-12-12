@@ -10,8 +10,8 @@ def _f(name: str, default: float) -> float:
 @dataclass(frozen=True)
 class Settings:
     # Models: cheap model for routing/summaries, strong model only for the final structured report.
-    cheap_model: str = os.getenv("CHEAP_MODEL", "llama-3.1-8b-instant")
-    strong_model: str = os.getenv("STRONG_MODEL", "llama-3.3-70b-versatile")
+    cheap_model: str = os.getenv("CHEAP_MODEL", "openai/gpt-oss-20b")
+    strong_model: str = os.getenv("STRONG_MODEL", "openai/gpt-oss-120b")
     # Budgets (hard stops)
     run_max_usd: float = _f("RUN_MAX_USD", 0.05)
     run_max_tokens: int = int(_f("RUN_MAX_TOKENS", 20000))
@@ -39,9 +39,11 @@ def kill_switch() -> bool:
     return os.getenv("KILL_SWITCH", "false").lower() == "true" or os.path.exists("KILL_SWITCH")
 
 
-# USD per 1M tokens (input, output). Source: groq.com/pricing; update when prices change.
+# USD per 1M tokens (input, output). Source: console.groq.com/docs/models; update when prices change.
 PRICES = {
     "llama-3.3-70b-versatile": (0.59, 0.79),
     "llama-3.1-8b-instant": (0.05, 0.08),
+    "openai/gpt-oss-20b": (0.17, 0.36),
+    "openai/gpt-oss-120b": (0.33, 0.71),
     "mock": (0.0, 0.0),
 }
