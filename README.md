@@ -33,6 +33,11 @@ log -> guard_input -> supervisor -> log_analyst (8B model + runbook memory)
 | Evals | `evals/dataset.jsonl` + trajectory/outcome scoring (pause before action, codes, severity, no secret leak); CI gate and baseline regression check |
 | Self-improvement | weekly `ops/self_improve.py`: propose a revised prompt from failing evals + human rejections, accept only if the score improves without raising cost, then open a PR for human merge |
 
+## Visual tabs
+- **Flow**: a Kubeflow-style DAG built from what actually ran (green check = done, blue = running, red = failed, amber = waiting for a human). Retries, verifier revision loops and the parallel memory/RAG branch appear on their own because every node writes a `steps` row and parents are the run's leaves. Each step has its reasoning, result, tokens, cost and details.
+- **Agents**: per-step behavior table, timeline, agent scorecard across runs, handoff table.
+- **Memory & RAG**: short-term (checkpointed thread state), long-term semantic (runbooks) and episodic (past incidents with human decisions; rejections become lessons), plus a BM25 knowledge base (`kb/`) with a live retrieval playground.
+
 ## Setup
 
 1. Create a free Groq key and (optionally) a Langfuse project.
