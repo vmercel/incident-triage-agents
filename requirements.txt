@@ -4,5 +4,5 @@ langgraph-checkpoint-sqlite>=2.0
 langchain-groq>=0.2
 langchain-core>=0.3
 langfuse>=2.50
-pydantic>=2.7
+pydantic>=2.14.4
 requests>=2.32
