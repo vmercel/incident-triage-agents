@@ -44,7 +44,7 @@ def _record(thread_id: str, meter: llm.Meter, outcome: str, codes: list[str]) ->
                    f"a{load('analyst')[1]}-d{load('drafter')[1]}"))
 
 
-def _drive(thread_id: str, inp, update: dict | None = None) -> dict:
+def _drive(thread_id: str, inp, update: dict | None = None, as_node: str | None = None) -> dict:
     if kill_switch():
         return {"outcome": "kill_switch"}
     meter = llm.Meter()
@@ -52,7 +52,7 @@ def _drive(thread_id: str, inp, update: dict | None = None) -> dict:
     try:
         llm.check_daily_budget()
         if update is not None:
-            g.update_state(cfg, update)
+            g.update_state(cfg, update, as_node=as_node)
         g.invoke(inp, cfg)
         vals = g.get_state(cfg).values
     except llm.BudgetExceeded as e:
@@ -73,9 +73,13 @@ def decide(thread_id: str, approve: bool, reason: str = "") -> dict:
     store.execute("INSERT INTO feedback (ts,thread_id,decision,reason,report_json,log_excerpt) VALUES (?,?,?,?,?,?)",
                   (time.time(), thread_id, "approve" if approve else "reject", reason,
                    str(vals.get("report")), vals.get("log", "")[:500]))
-    return _drive(thread_id, None, {"approved": approve})
+    return _drive(thread_id, None, {"approved": approve, "reason": reason}, as_node="supervisor")
 
 
 def state(thread_id: str) -> tuple[dict, tuple]:
     snap = get_graph().get_state(_cfg(thread_id, llm.Meter()))
     return snap.values, snap.next
+
+
+def history_len(thread_id: str) -> int:
+    return len(list(get_graph().get_state_history(_cfg(thread_id, llm.Meter()))))

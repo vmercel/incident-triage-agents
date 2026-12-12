@@ -16,7 +16,7 @@ class Settings:
     run_max_usd: float = _f("RUN_MAX_USD", 0.05)
     run_max_tokens: int = int(_f("RUN_MAX_TOKENS", 20000))
     daily_max_usd: float = _f("DAILY_MAX_USD", 1.0)
-    recursion_limit: int = int(_f("RECURSION_LIMIT", 12))
+    recursion_limit: int = int(_f("RECURSION_LIMIT", 30))
     max_log_chars: int = int(_f("MAX_LOG_CHARS", 8000))
     # Storage
     db_path: str = os.getenv("TRIAGE_DB", "triage.db")
@@ -39,7 +39,7 @@ def kill_switch() -> bool:
     return os.getenv("KILL_SWITCH", "false").lower() == "true" or os.path.exists("KILL_SWITCH")
 
 
-# USD per 1M tokens (input, output). Source: console.groq.com/docs/models; update when prices change.
+# USD per 1M tokens (input, output). Source: groq.com/pricing; update when prices change.
 PRICES = {
     "llama-3.3-70b-versatile": (0.59, 0.79),
     "llama-3.1-8b-instant": (0.05, 0.08),

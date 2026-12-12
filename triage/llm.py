@@ -21,11 +21,17 @@ class Meter:
     cost_usd: float = 0.0
     calls: int = 0
     cache_hits: int = 0
+    tin: int = 0
+    tout: int = 0
+    models: list = field(default_factory=list)
     started: float = field(default_factory=time.time)
 
     def charge(self, model: str, tin: int, tout: int) -> None:
-        pi, po = PRICES.get(model, PRICES["llama-3.3-70b-versatile"])
+        pi, po = PRICES.get(model, PRICES["openai/gpt-oss-120b"])
         self.tokens += tin + tout
+        self.tin += tin
+        self.tout += tout
+        self.models.append(model)
         self.cost_usd += (tin * pi + tout * po) / 1e6
         self.calls += 1
         s = settings()
@@ -59,13 +65,16 @@ def _is_missing_model(e: Exception) -> bool:
 
 
 def _mock_text(system: str, user: str) -> str:
-    return "Mock analysis: " + user[:300].replace("\n", " ")
+    codes = next((ln[7:] for ln in user.splitlines() if ln.startswith("Codes: ")), "[]")
+    log = user.split("Log:\n", 1)[-1].strip().splitlines()[:1]
+    return f"Mock analysis: codes={codes}. Evidence: {log[0][:200] if log else 'n/a'}"
 
 
 def _mock_structured(schema: type[BaseModel], user: str) -> BaseModel:
     from .guardrails import extract_codes
-    codes = extract_codes(user)
-    sev = "SEV-1" if any(w in user.lower() for w in ("prod", "outage", "critical", "down")) else "SEV-3"
+    log = user.split("Log excerpt:", 1)[-1]  # only the log decides severity, not retrieved context
+    codes = extract_codes(log)
+    sev = "SEV-1" if any(w in log.lower() for w in ("prod", "outage", "critical", "down")) else "SEV-3"
     code = codes[0] if codes else "UNKNOWN"
     return schema(title=f"{code} detected in production services"[:100], severity=sev, error_codes=codes,
                   root_cause=f"Logs show {code}; see runbook context for the likely cause.",

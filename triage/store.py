@@ -15,7 +15,22 @@ CREATE TABLE IF NOT EXISTS runs (id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL, 
 CREATE TABLE IF NOT EXISTS feedback (id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL, thread_id TEXT, decision TEXT,
   reason TEXT, report_json TEXT, log_excerpt TEXT);
 CREATE TABLE IF NOT EXISTS cache (key TEXT PRIMARY KEY, value TEXT, ts REAL);
+CREATE TABLE IF NOT EXISTS steps (id INTEGER PRIMARY KEY AUTOINCREMENT, thread_id TEXT, node TEXT, agent TEXT, kind TEXT,
+  status TEXT, t_start REAL, t_end REAL, dur_ms INTEGER DEFAULT 0, tokens_in INTEGER DEFAULT 0, tokens_out INTEGER DEFAULT 0,
+  cost_usd REAL DEFAULT 0, models TEXT DEFAULT '', cache_hits INTEGER DEFAULT 0, parents TEXT DEFAULT '[]',
+  reasoning TEXT DEFAULT '', summary TEXT DEFAULT '', detail TEXT DEFAULT '{}', attempt INTEGER DEFAULT 1);
+CREATE INDEX IF NOT EXISTS steps_thread ON steps(thread_id, id);
+CREATE TABLE IF NOT EXISTS episodes (id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL, thread_id TEXT, error_codes TEXT,
+  severity TEXT, title TEXT, root_cause TEXT, fix TEXT, decision TEXT, reason TEXT);
 """
+EPISODES = [
+    ("ERR_DB_TIMEOUT", "SEV-1", "Checkout database timeouts on db-prod-01", "Connection pool capped at 100 during a batch job",
+     "Raise max_connections, cap the batch job, restart the read-replica", "approve", ""),
+    ("ERR_OOM_KILLED", "SEV-1", "Worker OOM killed in staging", "Memory limit reached in staging namespace",
+     "Raise memory limit and restart the pod", "reject", "staging incidents are SEV-3, never SEV-1"),
+    ("ERR_TLS_EXPIRED", "SEV-2", "Internal API certificate expired", "Manual renewal missed",
+     "Renew the certificate and reload the ingress", "approve", ""),
+]
 SEED = {
     "ERR_DB_TIMEOUT": "Check connection pool max_connections and restart the read-replica.",
     "ERR_OOM_KILLED": "Raise container memory limit, inspect heap growth, restart the pod.",
@@ -34,6 +49,10 @@ def conn() -> sqlite3.Connection:
         _conn.executescript(SCHEMA)
         for k, v in SEED.items():
             _conn.execute("INSERT OR IGNORE INTO runbooks VALUES (?,?,?,?)", (k, v, "seed", time.time()))
+        if not _conn.execute("SELECT COUNT(*) FROM episodes").fetchone()[0]:
+            for e in EPISODES:
+                _conn.execute("INSERT INTO episodes (ts,thread_id,error_codes,severity,title,root_cause,fix,decision,reason) "
+                              "VALUES (?,?,?,?,?,?,?,?,?)", (time.time(), "seed", *e))
         _conn.commit()
     return _conn
 
