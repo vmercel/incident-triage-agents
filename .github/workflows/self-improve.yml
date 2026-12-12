@@ -18,7 +18,7 @@ jobs:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           RUN_MAX_USD: "0.25"
       - name: Open PR if the candidate beat the baseline (human merges)
-        uses: peter-evans/create-pull-request@v6
+        uses: peter-evans/create-pull-request@v8
         with:
           branch: bot/prompt-improvement
           title: "Self-improvement: updated drafter prompt"
