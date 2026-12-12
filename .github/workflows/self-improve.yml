@@ -1,0 +1,28 @@
+name: Self-improve prompts
+on:
+  schedule: [{ cron: "0 7 * * 1" }]   # weekly, Mondays
+  workflow_dispatch:
+permissions: { contents: write, pull-requests: write }
+jobs:
+  improve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11", cache: pip }
+      - run: pip install -r requirements-dev.txt
+      - name: Propose and evaluate a better drafter prompt
+        run: python ops/self_improve.py
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          RUN_MAX_USD: "0.25"
+      - name: Open PR if the candidate beat the baseline (human merges)
+        uses: peter-evans/create-pull-request@v6
+        with:
+          branch: bot/prompt-improvement
+          title: "Self-improvement: updated drafter prompt"
+          commit-message: "chore(prompts): self-improved drafter prompt"
+          body-path: ops/improve_report.md
+          add-paths: prompts/*.md
+          labels: self-improvement

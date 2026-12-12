@@ -1,0 +1,27 @@
+name: Monitor
+on:
+  schedule: [{ cron: "*/30 * * * *" }]
+  workflow_dispatch:
+permissions: { contents: read, issues: write }
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    if: ${{ vars.SPACE_URL != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install requests
+      - id: ping
+        run: python ops/healthcheck.py
+        env:
+          SPACE_URL: ${{ vars.SPACE_URL }}
+        continue-on-error: true
+      - name: Open an incident issue if the Space is down
+        if: steps.ping.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$(gh issue list --label monitor-alert --state open --json number -q '.[0].number')" ]; then
+            gh issue create --title "Space health check failing" --label monitor-alert --body "Health check failed for ${{ vars.SPACE_URL }} (run ${{ github.run_id }})."
+          fi
