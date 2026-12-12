@@ -3,7 +3,7 @@ import uuid
 
 import streamlit as st
 
-from triage import metrics, runner
+from triage import metrics, runner, store
 from triage.config import kill_switch, mock_llm
 
 st.set_page_config(page_title="Incident Triage Agents", page_icon="🚨", layout="wide")
@@ -32,6 +32,9 @@ with tab_triage:
         (st.success if vals["outcome"] == "executed" else st.error)(f"Outcome: {vals['outcome']}")
         for r in vals.get("results", []):
             st.write("•", r)
+    last = store.query("SELECT outcome FROM runs WHERE thread_id=? ORDER BY id DESC LIMIT 1", (tid,))
+    if last and last[0][0].startswith(("error", "budget", "failed")):
+        st.error(f"Run failed: {last[0][0]}")
     if "action_executor" in nxt:
         st.warning("Approval required before opening a GitHub issue and sending a Slack alert.")
         reason = st.text_input("Reason (used to improve the agents when you reject)")
