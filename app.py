@@ -45,7 +45,10 @@ def pick_run(key: str) -> str | None:
     labels = {r["tid"]: f"{datetime.fromtimestamp(r['ts'], timezone.utc):%H:%M:%S} UTC · {r['steps']} steps · {r['tid'][:6]}"
               + ("  (current)" if r["tid"] == tid else "") for r in runs}
     default = tid if tid in labels else runs[0]["tid"]
-    return st.selectbox("Run", list(labels), index=list(labels).index(default), format_func=labels.get, key=key)
+    if st.session_state.get(key + "_seen") != tid or st.session_state.get(key) not in labels:
+        st.session_state[key] = default  # follow the current run; a stale widget value kept showing the previous run's DAG
+        st.session_state[key + "_seen"] = tid
+    return st.selectbox("Run", list(labels), format_func=labels.get, key=key)
 
 
 with tab_triage:
