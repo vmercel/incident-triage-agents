@@ -79,3 +79,18 @@ def test_tables_render():
     assert "supervisor" in set(flow.scorecard(1)["Agent"].str.lower().replace("supervisor", "supervisor"))
     assert not flow.handoffs(1).empty
     assert store.query("SELECT COUNT(*) FROM steps")[0][0] > 0
+
+
+def test_supervisor_records_options_and_scores_are_stored():
+    from triage import scoring
+    runner.start("o1", "ERROR ERR_DB_TIMEOUT on db-prod-01, production checkout failing")
+    sups = [s for s in flow.load_steps("o1") if s["node"] == "supervisor"]
+    assert len(sups) >= 3
+    for s in sups:
+        ch = [o["option"] for o in s["options"] if o["chosen"]]
+        assert len(s["options"]) >= 5 and len(ch) == 1 and ch[0] in s["summary"]
+    assert "options considered" in flow.build_dot(flow.load_steps("o1"))
+    runner.decide("o1", True)
+    names = set(scoring.summary().Metric)
+    assert {"rag.code_recall", "product.task_success", "product.human_approved", "product.cost_usd"} <= names
+    assert "RAG" in scoring.report_md("x", scoring.DESCR)
