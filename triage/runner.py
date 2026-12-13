@@ -2,7 +2,7 @@
 import os
 import time
 
-from . import llm, store
+from . import llm, scoring, store
 from .config import kill_switch, settings
 from .graph import build
 from .prompts import load
@@ -60,6 +60,12 @@ def _drive(thread_id: str, inp, update: dict | None = None, as_node: str | None 
     except Exception as e:  # graceful degradation: never crash the UI, always log
         vals = {"outcome": f"error: {type(e).__name__}: {e}"[:300]}
     _record(thread_id, meter, vals.get("outcome") or "awaiting_approval", vals.get("codes", []))
+    if update is None:  # score the first pass (the run up to the approval gate) once
+        try:
+            cbs = cfg.get("callbacks") or []
+            scoring.record(thread_id, scoring.online(vals, meter), scoring.trace_id_of(cbs[0]) if cbs else None)
+        except Exception:
+            pass
     return vals
 
 
@@ -73,6 +79,10 @@ def decide(thread_id: str, approve: bool, reason: str = "") -> dict:
     store.execute("INSERT INTO feedback (ts,thread_id,decision,reason,report_json,log_excerpt) VALUES (?,?,?,?,?,?)",
                   (time.time(), thread_id, "approve" if approve else "reject", reason,
                    str(vals.get("report")), vals.get("log", "")[:500]))
+    try:
+        scoring.record(thread_id, [("product", "human_approved", 1.0 if approve else 0.0, reason[:200])])
+    except Exception:
+        pass
     return _drive(thread_id, None, {"approved": approve, "reason": reason}, as_node="supervisor")
 
 

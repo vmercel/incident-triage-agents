@@ -47,6 +47,10 @@ def conn() -> sqlite3.Connection:
         _conn.execute("PRAGMA journal_mode=WAL")
         _conn.execute("PRAGMA busy_timeout=5000")
         _conn.executescript(SCHEMA)
+        try:
+            _conn.execute("ALTER TABLE steps ADD COLUMN options TEXT DEFAULT '[]'")
+        except sqlite3.OperationalError:
+            pass
         for k, v in SEED.items():
             _conn.execute("INSERT OR IGNORE INTO runbooks VALUES (?,?,?,?)", (k, v, "seed", time.time()))
         if not _conn.execute("SELECT COUNT(*) FROM episodes").fetchone()[0]:

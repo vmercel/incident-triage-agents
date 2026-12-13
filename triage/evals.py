@@ -31,7 +31,9 @@ def score_case(case: dict) -> dict:
 
 def run_all() -> dict:
     results = [score_case(c) for c in load_cases()]
-    from . import metrics
+    from . import metrics, scoring
     m = metrics.summary(24 * 365)
-    return {"score": round(sum(r["score"] for r in results) / len(results), 4), "cases": results,
+    score = round(sum(r["score"] for r in results) / len(results), 4)
+    scoring.record("offline-" + uuid.uuid4().hex[:6], [("offline", "score", score, f"{len(results)} golden cases")])
+    return {"score": score, "cases": results,
             "cost_usd": m["cost_usd"], "tokens": m["tokens"]}

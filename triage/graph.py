@@ -13,6 +13,7 @@ from langgraph.graph import END, START, StateGraph
 
 from . import actions, guardrails, llm, memory, prompts, rag, store
 from .config import settings
+from .flow import opt
 from .models import IncidentReport
 from .trace import traced
 
@@ -123,8 +124,18 @@ def supervisor(state: State, config):
     else:
         nxt, why = "action_executor", "report verified" if v["ok"] else "revision budget spent; the human decides with the issues shown"
         why += "; requesting human approval before any external call"
+    state_why = {
+        "log_analyst": "analysis already exists" if "analysis" in state else "analysis is missing, so this is eligible",
+        "comms_drafter": "needs an analysis first" if "analysis" not in state else ("a report exists" if state.get("report") else "report is missing, so this is eligible"),
+        "verifier": "no report to verify yet" if not state.get("report") else ("already verified" if v is not None else "report exists and is unverified, so this is eligible"),
+        "action_executor": "report is not verified yet" if v is None else "needs human approval before any external call",
+        "memory_write": "run is not finished" if not state.get("outcome") else "terminal outcome reached",
+        "END": "nothing persisted yet" if not state.get("memorized") else "episode persisted",
+    }
+    options = [opt(n, n == nxt, (why if n == nxt else "ruled out: " + w)) for n, w in state_why.items()]
     return {"route_to": nxt, "events": [f"supervisor -> {nxt}"],
-            "_meta": {"reasoning": why, "summary": f"-> {nxt}", "detail": {"decision": nxt, "revisions": rev, "has_verdict": v is not None}}}
+            "_meta": {"reasoning": why, "summary": f"-> {nxt}", "options": options,
+                      "detail": {"decision": nxt, "revisions": rev, "has_verdict": v is not None}}}
 
 
 def route(state: State) -> str:
