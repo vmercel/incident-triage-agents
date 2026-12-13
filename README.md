@@ -10,6 +10,9 @@ pinned: false
 
 # Incident Triage Agents
 
+![System architecture](assets/architecture.png)
+
+
 Supervisor-worker incident response assistant (LangGraph + Groq + Langfuse). It diagnoses logs, drafts a strict
 root-cause report, and **waits for human approval** before opening a GitHub issue or sending a Slack alert.
 Runs for $0 on a Hugging Face Space (Streamlit, free CPU) with GitHub Actions doing CI, evals, deploys and self-improvement.
@@ -65,3 +68,15 @@ streamlit run app.py
 - `monitor.yml`: health check every 30 minutes.
 
 Prices in `triage/config.py` come from Groq's pricing page; update them when they change.
+
+## Evals and monitoring
+Every run is scored automatically, in two families, and the scores are stored locally and attached to the run's Langfuse trace (when `LANGFUSE_*` keys are set).
+
+- **RAG evals** (`rag.*`): retrieval and grounding quality, measured from what the run retrieved, cited and verified. `code_recall`, `context_cited`, `faithfulness`.
+- **Product evals** (`product.*`): did the product do its job? `task_success`, verifier revisions, cost, latency, tokens, and real feedback (the on-call human's approve or reject).
+- **Offline golden set** (`offline.score`): 8 labelled incidents scored on schema, codes, severity and secret leaks; run from the Evals tab or `python evals/run_evals.py` in CI.
+
+Open the **Evals** tab for the live table, per-run scores and a downloadable markdown report. In Langfuse: *Tracing -> a trace -> Scores*, or *Scores* in the left menu filtered by name (`rag.*`, `product.*`). Code: `triage/scoring.py`.
+
+## Decisions are visible
+The **Flow** tab draws the graph that actually ran. At every decision step (supervisor, which scores all six possible next actions every visit) it records the options that were on the table: the chosen one is green, the rest are blurred (hover to reveal) with the reason each was ruled out. The same options appear in the graph as an "options considered" card next to the decision node.

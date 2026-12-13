@@ -21,7 +21,7 @@ if mock_llm():
 
 st.session_state.setdefault("tid", str(uuid.uuid4()))
 tid = st.session_state.tid
-tab_triage, tab_flow, tab_agents, tab_mem, tab_ops = st.tabs(["Triage", "🧭 Flow", "🤖 Agents", "🧠 Memory & RAG", "Ops dashboard"])
+tab_triage, tab_flow, tab_agents, tab_mem, tab_ops, tab_evals = st.tabs(["Triage", "🧭 Flow", "🤖 Agents", "🧠 Memory & RAG", "Ops dashboard", "📊 Evals"])
 
 
 def run_live(fn, *args, thread_id: str, label: str) -> None:
@@ -102,6 +102,14 @@ with tab_flow:
         st.caption("Built from what actually executed, so retries, revision loops and parallel branches appear on their own. "
                    "Green = done, blue = running, red = failed, amber = waiting for a human. Cylinders are memory/RAG, hexagons are the supervisor.")
         st.graphviz_chart(flow.build_dot(steps, pending), width="stretch")
+        dec = [(i, s_) for i, s_ in enumerate(steps, 1) if s_.get("options")]
+        if dec:
+            st.subheader("🧠 Decisions: what was on the table")
+            st.caption("The system chose the green option. Rejected options are blurred; hover to reveal them and why they were ruled out.")
+            for i, s_ in dec:
+                with st.expander(f"{i}. {s_['node']} · {s_['summary']}", expanded=True):
+                    st.markdown(f"**Why:** {s_['reasoning']}")
+                    st.markdown(flow.options_html(s_["options"]), unsafe_allow_html=True)
         st.subheader("Step details and reasoning")
         for i, s in enumerate(steps, 1):
             title = s["node"] + (f" #{s['attempt']}" if s["attempt"] > 1 else "")
@@ -189,3 +197,30 @@ with tab_ops:
     d.metric("Approval rate", f"{m['approval_rate']:.0%}")
     st.metric("Cache hit rate", f"{m['cache_hit_rate']:.0%}")
     st.json(m)
+
+
+with tab_evals:
+    from triage import scoring
+    st.markdown("**What is measured.** Every run is scored automatically. *RAG evals* check retrieval and grounding. *Product evals* check whether the product did its job "
+                "(success, verifier pass rate, cost, latency, feedback). Scores are saved locally and, when Langfuse keys are set, attached to that run's Langfuse trace.")
+    sm = scoring.summary()
+    if sm.empty:
+        st.info("No scored runs yet. Run the app once and the metrics appear here.")
+    else:
+        st.dataframe(sm, width="stretch", hide_index=True)
+        st.caption("Per-run scores (latest runs)")
+        st.dataframe(scoring.per_run(), width="stretch")
+        md = scoring.report_md("Incident Triage Agents", scoring.DESCR)
+        st.download_button("⬇ Download eval report (.md)", md, file_name="eval_report.md", key="dl_eval_report")
+        with st.expander("Preview the report, with what each metric means"):
+            st.markdown(md)
+    if st.button("Run the golden incident set now (offline evals)", key="run_golden"):
+        from triage import evals as _ev
+        with st.spinner("Running the golden cases..."):
+            st.session_state["golden"] = _ev.run_all()
+        st.rerun()
+    if st.session_state.get("golden"):
+        st.success(f"Golden-set score: {st.session_state['golden']['score']}")
+        st.dataframe([{"case": c["id"], "score": c["score"]} for c in st.session_state["golden"]["cases"]], hide_index=True)
+    st.markdown("**In Langfuse:** open *Tracing*, pick a trace, then the *Scores* tab. For the aggregate view use *Scores* in the left menu and filter by name "
+                "(`rag.*`, `product.*`" + (", `offline.*`" if True else "") + "). Scores appear a few seconds after the run.")
